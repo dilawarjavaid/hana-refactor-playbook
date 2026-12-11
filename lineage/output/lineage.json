@@ -1,0 +1,1188 @@
+{
+  "build_order": [
+    "CV_ENGAGEMENT_DIM",
+    "CV_TIMESHEET_BASE",
+    "CV_REVENUE_CONVERTED",
+    "CV_ENGAGEMENT_REVENUE_RPT"
+  ],
+  "views": {
+    "CV_ENGAGEMENT_DIM": {
+      "category": "DIMENSION",
+      "file": "legacy/calcviews/CV_ENGAGEMENT_DIM.hdbcalculationview",
+      "depends_on": [
+        "EDW_RAW.ENGAGEMENTS",
+        "EDW_RAW.CLIENTS"
+      ],
+      "parameters": {},
+      "output_columns": [
+        "ENGAGEMENT_ID",
+        "CLIENT_ID",
+        "SERVICE_LINE",
+        "PARTNER_ID",
+        "CURRENCY",
+        "CLIENT_NAME",
+        "INDUSTRY",
+        "COUNTRY"
+      ],
+      "nodes": [
+        {
+          "id": "Proj_Engagements",
+          "type": "ProjectionView",
+          "join_type": null,
+          "join_on": [],
+          "temporal": null,
+          "filter": "\"STATUS\" != 'CANCELLED'",
+          "calculated": {}
+        },
+        {
+          "id": "Proj_Clients",
+          "type": "ProjectionView",
+          "join_type": null,
+          "join_on": [],
+          "temporal": null,
+          "filter": null,
+          "calculated": {}
+        },
+        {
+          "id": "Join_Eng_Client",
+          "type": "JoinView",
+          "join_type": "inner",
+          "join_on": [
+            "CLIENT_ID"
+          ],
+          "temporal": null,
+          "filter": null,
+          "calculated": {}
+        }
+      ]
+    },
+    "CV_ENGAGEMENT_REVENUE_RPT": {
+      "category": "CUBE",
+      "file": "legacy/calcviews/CV_ENGAGEMENT_REVENUE_RPT.hdbcalculationview",
+      "depends_on": [
+        "CV_REVENUE_CONVERTED",
+        "CV_ENGAGEMENT_DIM"
+      ],
+      "parameters": {
+        "P_TARGET_CCY": {
+          "datatype": "NVARCHAR",
+          "default": "CAD"
+        },
+        "P_FROM_DATE": {
+          "datatype": "DATE",
+          "default": "2025-06-01"
+        },
+        "P_TO_DATE": {
+          "datatype": "DATE",
+          "default": "2026-05-31"
+        },
+        "P_SERVICE_LINE": {
+          "datatype": "NVARCHAR",
+          "default": "ALL"
+        }
+      },
+      "output_columns": [
+        "FISCAL_YEAR",
+        "FISCAL_PERIOD",
+        "SERVICE_LINE",
+        "CLIENT_ID",
+        "CLIENT_NAME",
+        "INDUSTRY",
+        "TARGET_CCY",
+        "TOTAL_HOURS",
+        "REVENUE_TARGET"
+      ],
+      "nodes": [
+        {
+          "id": "Join_Rev_Eng",
+          "type": "JoinView",
+          "join_type": "inner",
+          "join_on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null,
+          "filter": null,
+          "calculated": {}
+        },
+        {
+          "id": "Proj_Fiscal",
+          "type": "ProjectionView",
+          "join_type": null,
+          "join_on": [],
+          "temporal": null,
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'",
+          "calculated": {
+            "FISCAL_YEAR": "if(month(\"WORK_DATE\") >= 6, year(\"WORK_DATE\") + 1, year(\"WORK_DATE\"))",
+            "FISCAL_PERIOD": "if(month(\"WORK_DATE\") >= 6, month(\"WORK_DATE\") - 5, month(\"WORK_DATE\") + 7)"
+          }
+        },
+        {
+          "id": "Agg_Report",
+          "type": "AggregationView",
+          "join_type": null,
+          "join_on": [],
+          "temporal": null,
+          "filter": null,
+          "calculated": {}
+        }
+      ]
+    },
+    "CV_REVENUE_CONVERTED": {
+      "category": "CUBE",
+      "file": "legacy/calcviews/CV_REVENUE_CONVERTED.hdbcalculationview",
+      "depends_on": [
+        "EDW_RAW.FX_RATES",
+        "CV_TIMESHEET_BASE"
+      ],
+      "parameters": {
+        "P_TARGET_CCY": {
+          "datatype": "NVARCHAR",
+          "default": "CAD"
+        },
+        "P_FROM_DATE": {
+          "datatype": "DATE",
+          "default": "2025-06-01"
+        },
+        "P_TO_DATE": {
+          "datatype": "DATE",
+          "default": "2026-05-31"
+        }
+      },
+      "output_columns": [
+        "ENTRY_ID",
+        "ENGAGEMENT_ID",
+        "WORK_DATE",
+        "CURRENCY",
+        "TARGET_CCY",
+        "HOURS",
+        "BILLED_AMOUNT",
+        "AMOUNT_TARGET"
+      ],
+      "nodes": [
+        {
+          "id": "Proj_FX",
+          "type": "ProjectionView",
+          "join_type": null,
+          "join_on": [],
+          "temporal": null,
+          "filter": "\"TO_CCY\" = '$$P_TARGET_CCY$$'",
+          "calculated": {}
+        },
+        {
+          "id": "Join_TS_FX",
+          "type": "JoinView",
+          "join_type": "leftOuter",
+          "join_on": [
+            "CURRENCY"
+          ],
+          "temporal": {
+            "column": "WORK_DATE",
+            "from": "VALID_FROM",
+            "to": "VALID_TO"
+          },
+          "filter": null,
+          "calculated": {
+            "AMOUNT_TARGET": "\"BILLED_AMOUNT\" * IFNULL(\"RATE\", 1)",
+            "TARGET_CCY": "'$$P_TARGET_CCY$$'"
+          }
+        }
+      ]
+    },
+    "CV_TIMESHEET_BASE": {
+      "category": "CUBE",
+      "file": "legacy/calcviews/CV_TIMESHEET_BASE.hdbcalculationview",
+      "depends_on": [
+        "EDW_RAW.TIMESHEETS"
+      ],
+      "parameters": {
+        "P_FROM_DATE": {
+          "datatype": "DATE",
+          "default": "2025-06-01"
+        },
+        "P_TO_DATE": {
+          "datatype": "DATE",
+          "default": "2026-05-31"
+        }
+      },
+      "output_columns": [
+        "ENTRY_ID",
+        "ENGAGEMENT_ID",
+        "EMPLOYEE_ID",
+        "WORK_DATE",
+        "CURRENCY",
+        "HOURS",
+        "BILLED_AMOUNT"
+      ],
+      "nodes": [
+        {
+          "id": "Proj_Timesheets",
+          "type": "ProjectionView",
+          "join_type": null,
+          "join_on": [],
+          "temporal": null,
+          "filter": "\"HOURS\" > 0 and \"WORK_DATE\" >= '$$P_FROM_DATE$$' and \"WORK_DATE\" <= '$$P_TO_DATE$$'",
+          "calculated": {
+            "BILLED_AMOUNT": "\"HOURS\" * IFNULL(\"BILL_RATE\", 0)"
+          }
+        }
+      ]
+    }
+  },
+  "edges": [
+    {
+      "from": "EDW_RAW.ENGAGEMENTS::ENGAGEMENT_ID",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Engagements::ENGAGEMENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Engagements::ENGAGEMENT_ID",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::ENGAGEMENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.ENGAGEMENTS::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Engagements::CLIENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Engagements::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::CLIENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.ENGAGEMENTS::SERVICE_LINE",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Engagements::SERVICE_LINE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Engagements::SERVICE_LINE",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::SERVICE_LINE",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.ENGAGEMENTS::PARTNER_ID",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Engagements::PARTNER_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Engagements::PARTNER_ID",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::PARTNER_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.ENGAGEMENTS::STATUS",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Engagements::STATUS",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.ENGAGEMENTS::CURRENCY",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Engagements::CURRENCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Engagements::CURRENCY",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::CURRENCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.CLIENTS::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Clients::CLIENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Clients::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::CLIENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.CLIENTS::CLIENT_NAME",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Clients::CLIENT_NAME",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Clients::CLIENT_NAME",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::CLIENT_NAME",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.CLIENTS::INDUSTRY",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Clients::INDUSTRY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Clients::INDUSTRY",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::INDUSTRY",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.CLIENTS::COUNTRY",
+      "to": "CV_ENGAGEMENT_DIM/Proj_Clients::COUNTRY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Proj_Clients::COUNTRY",
+      "to": "CV_ENGAGEMENT_DIM/Join_Eng_Client::COUNTRY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::ENGAGEMENT_ID",
+      "to": "CV_ENGAGEMENT_DIM::ENGAGEMENT_ID",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_DIM::CLIENT_ID",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::SERVICE_LINE",
+      "to": "CV_ENGAGEMENT_DIM::SERVICE_LINE",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::PARTNER_ID",
+      "to": "CV_ENGAGEMENT_DIM::PARTNER_ID",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::CURRENCY",
+      "to": "CV_ENGAGEMENT_DIM::CURRENCY",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::CLIENT_NAME",
+      "to": "CV_ENGAGEMENT_DIM::CLIENT_NAME",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::INDUSTRY",
+      "to": "CV_ENGAGEMENT_DIM::INDUSTRY",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM/Join_Eng_Client::COUNTRY",
+      "to": "CV_ENGAGEMENT_DIM::COUNTRY",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM::ENGAGEMENT_ID",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::ENGAGEMENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::CLIENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM::SERVICE_LINE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::SERVICE_LINE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM::CLIENT_NAME",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::CLIENT_NAME",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_DIM::INDUSTRY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::INDUSTRY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED::ENGAGEMENT_ID",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::ENGAGEMENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED::WORK_DATE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::WORK_DATE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::WORK_DATE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::WORK_DATE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED::HOURS",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::HOURS",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::HOURS",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::HOURS",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED::AMOUNT_TARGET",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::AMOUNT_TARGET",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::AMOUNT_TARGET",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::AMOUNT_TARGET",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED::TARGET_CCY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::TARGET_CCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::TARGET_CCY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::TARGET_CCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::SERVICE_LINE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::SERVICE_LINE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::CLIENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::CLIENT_NAME",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::CLIENT_NAME",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Join_Rev_Eng::INDUSTRY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::INDUSTRY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::SERVICE_LINE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::SERVICE_LINE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::CLIENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::CLIENT_NAME",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::CLIENT_NAME",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::INDUSTRY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::INDUSTRY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::HOURS",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::TOTAL_HOURS",
+      "kind": "rename"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::AMOUNT_TARGET",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::REVENUE_TARGET",
+      "kind": "rename"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::TARGET_CCY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::TARGET_CCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::WORK_DATE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::FISCAL_YEAR",
+      "kind": "formula",
+      "formula": "if(month(\"WORK_DATE\") >= 6, year(\"WORK_DATE\") + 1, year(\"WORK_DATE\"))"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::WORK_DATE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::FISCAL_PERIOD",
+      "kind": "formula",
+      "formula": "if(month(\"WORK_DATE\") >= 6, month(\"WORK_DATE\") - 5, month(\"WORK_DATE\") + 7)"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::FISCAL_YEAR",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::FISCAL_YEAR",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Proj_Fiscal::FISCAL_PERIOD",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::FISCAL_PERIOD",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::FISCAL_YEAR",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::FISCAL_YEAR",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::FISCAL_PERIOD",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::FISCAL_PERIOD",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::SERVICE_LINE",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::SERVICE_LINE",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::CLIENT_ID",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::CLIENT_ID",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::CLIENT_NAME",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::CLIENT_NAME",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::INDUSTRY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::INDUSTRY",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::TARGET_CCY",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::TARGET_CCY",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::TOTAL_HOURS",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::TOTAL_HOURS",
+      "kind": "output"
+    },
+    {
+      "from": "CV_ENGAGEMENT_REVENUE_RPT/Agg_Report::REVENUE_TARGET",
+      "to": "CV_ENGAGEMENT_REVENUE_RPT::REVENUE_TARGET",
+      "kind": "output"
+    },
+    {
+      "from": "EDW_RAW.FX_RATES::FROM_CCY",
+      "to": "CV_REVENUE_CONVERTED/Proj_FX::FROM_CCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Proj_FX::FROM_CCY",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::CURRENCY",
+      "kind": "rename"
+    },
+    {
+      "from": "EDW_RAW.FX_RATES::TO_CCY",
+      "to": "CV_REVENUE_CONVERTED/Proj_FX::TO_CCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.FX_RATES::VALID_FROM",
+      "to": "CV_REVENUE_CONVERTED/Proj_FX::VALID_FROM",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.FX_RATES::VALID_TO",
+      "to": "CV_REVENUE_CONVERTED/Proj_FX::VALID_TO",
+      "kind": "mapping"
+    },
+    {
+      "from": "EDW_RAW.FX_RATES::RATE",
+      "to": "CV_REVENUE_CONVERTED/Proj_FX::RATE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Proj_FX::RATE",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::RATE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE::ENTRY_ID",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::ENTRY_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::ENTRY_ID",
+      "to": "CV_REVENUE_CONVERTED::ENTRY_ID",
+      "kind": "output"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE::ENGAGEMENT_ID",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::ENGAGEMENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::ENGAGEMENT_ID",
+      "to": "CV_REVENUE_CONVERTED::ENGAGEMENT_ID",
+      "kind": "output"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE::WORK_DATE",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::WORK_DATE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::WORK_DATE",
+      "to": "CV_REVENUE_CONVERTED::WORK_DATE",
+      "kind": "output"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE::HOURS",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::HOURS",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::HOURS",
+      "to": "CV_REVENUE_CONVERTED::HOURS",
+      "kind": "output"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE::BILLED_AMOUNT",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::BILLED_AMOUNT",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::BILLED_AMOUNT",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::AMOUNT_TARGET",
+      "kind": "formula",
+      "formula": "\"BILLED_AMOUNT\" * IFNULL(\"RATE\", 1)"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::BILLED_AMOUNT",
+      "to": "CV_REVENUE_CONVERTED::BILLED_AMOUNT",
+      "kind": "output"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE::CURRENCY",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::CURRENCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::CURRENCY",
+      "to": "CV_REVENUE_CONVERTED::CURRENCY",
+      "kind": "output"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::RATE",
+      "to": "CV_REVENUE_CONVERTED/Join_TS_FX::AMOUNT_TARGET",
+      "kind": "formula",
+      "formula": "\"BILLED_AMOUNT\" * IFNULL(\"RATE\", 1)"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::AMOUNT_TARGET",
+      "to": "CV_REVENUE_CONVERTED::AMOUNT_TARGET",
+      "kind": "output"
+    },
+    {
+      "from": "CV_REVENUE_CONVERTED/Join_TS_FX::TARGET_CCY",
+      "to": "CV_REVENUE_CONVERTED::TARGET_CCY",
+      "kind": "output"
+    },
+    {
+      "from": "EDW_RAW.TIMESHEETS::ENTRY_ID",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::ENTRY_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::ENTRY_ID",
+      "to": "CV_TIMESHEET_BASE::ENTRY_ID",
+      "kind": "output"
+    },
+    {
+      "from": "EDW_RAW.TIMESHEETS::ENGAGEMENT_ID",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::ENGAGEMENT_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::ENGAGEMENT_ID",
+      "to": "CV_TIMESHEET_BASE::ENGAGEMENT_ID",
+      "kind": "output"
+    },
+    {
+      "from": "EDW_RAW.TIMESHEETS::EMPLOYEE_ID",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::EMPLOYEE_ID",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::EMPLOYEE_ID",
+      "to": "CV_TIMESHEET_BASE::EMPLOYEE_ID",
+      "kind": "output"
+    },
+    {
+      "from": "EDW_RAW.TIMESHEETS::WORK_DATE",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::WORK_DATE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::WORK_DATE",
+      "to": "CV_TIMESHEET_BASE::WORK_DATE",
+      "kind": "output"
+    },
+    {
+      "from": "EDW_RAW.TIMESHEETS::HOURS",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::HOURS",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::HOURS",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::BILLED_AMOUNT",
+      "kind": "formula",
+      "formula": "\"HOURS\" * IFNULL(\"BILL_RATE\", 0)"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::HOURS",
+      "to": "CV_TIMESHEET_BASE::HOURS",
+      "kind": "output"
+    },
+    {
+      "from": "EDW_RAW.TIMESHEETS::BILL_RATE",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::BILL_RATE",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::BILL_RATE",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::BILLED_AMOUNT",
+      "kind": "formula",
+      "formula": "\"HOURS\" * IFNULL(\"BILL_RATE\", 0)"
+    },
+    {
+      "from": "EDW_RAW.TIMESHEETS::CURRENCY",
+      "to": "CV_TIMESHEET_BASE/Proj_Timesheets::CURRENCY",
+      "kind": "mapping"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::CURRENCY",
+      "to": "CV_TIMESHEET_BASE::CURRENCY",
+      "kind": "output"
+    },
+    {
+      "from": "CV_TIMESHEET_BASE/Proj_Timesheets::BILLED_AMOUNT",
+      "to": "CV_TIMESHEET_BASE::BILLED_AMOUNT",
+      "kind": "output"
+    }
+  ],
+  "report_columns": {
+    "FISCAL_YEAR": {
+      "column": "FISCAL_YEAR",
+      "sources": [
+        "EDW_RAW.TIMESHEETS::WORK_DATE"
+      ],
+      "min_hops": 9,
+      "max_hops": 9,
+      "formulas": [
+        "if(month(\"WORK_DATE\") >= 6, year(\"WORK_DATE\") + 1, year(\"WORK_DATE\"))"
+      ],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        },
+        {
+          "view": "CV_TIMESHEET_BASE",
+          "node": "Proj_Timesheets",
+          "filter": "\"HOURS\" > 0 and \"WORK_DATE\" >= '$$P_FROM_DATE$$' and \"WORK_DATE\" <= '$$P_TO_DATE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_REVENUE_CONVERTED",
+          "node": "Join_TS_FX",
+          "type": "leftOuter",
+          "on": [
+            "CURRENCY"
+          ],
+          "temporal": {
+            "column": "WORK_DATE",
+            "from": "VALID_FROM",
+            "to": "VALID_TO"
+          }
+        }
+      ],
+      "parameters": [
+        "P_FROM_DATE",
+        "P_SERVICE_LINE",
+        "P_TARGET_CCY",
+        "P_TO_DATE"
+      ]
+    },
+    "FISCAL_PERIOD": {
+      "column": "FISCAL_PERIOD",
+      "sources": [
+        "EDW_RAW.TIMESHEETS::WORK_DATE"
+      ],
+      "min_hops": 9,
+      "max_hops": 9,
+      "formulas": [
+        "if(month(\"WORK_DATE\") >= 6, month(\"WORK_DATE\") - 5, month(\"WORK_DATE\") + 7)"
+      ],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        },
+        {
+          "view": "CV_TIMESHEET_BASE",
+          "node": "Proj_Timesheets",
+          "filter": "\"HOURS\" > 0 and \"WORK_DATE\" >= '$$P_FROM_DATE$$' and \"WORK_DATE\" <= '$$P_TO_DATE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_REVENUE_CONVERTED",
+          "node": "Join_TS_FX",
+          "type": "leftOuter",
+          "on": [
+            "CURRENCY"
+          ],
+          "temporal": {
+            "column": "WORK_DATE",
+            "from": "VALID_FROM",
+            "to": "VALID_TO"
+          }
+        }
+      ],
+      "parameters": [
+        "P_FROM_DATE",
+        "P_SERVICE_LINE",
+        "P_TARGET_CCY",
+        "P_TO_DATE"
+      ]
+    },
+    "SERVICE_LINE": {
+      "column": "SERVICE_LINE",
+      "sources": [
+        "EDW_RAW.ENGAGEMENTS::SERVICE_LINE"
+      ],
+      "min_hops": 7,
+      "max_hops": 7,
+      "formulas": [],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_DIM",
+          "node": "Proj_Engagements",
+          "filter": "\"STATUS\" != 'CANCELLED'"
+        },
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_DIM",
+          "node": "Join_Eng_Client",
+          "type": "inner",
+          "on": [
+            "CLIENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        }
+      ],
+      "parameters": [
+        "P_SERVICE_LINE"
+      ]
+    },
+    "CLIENT_ID": {
+      "column": "CLIENT_ID",
+      "sources": [
+        "EDW_RAW.CLIENTS::CLIENT_ID",
+        "EDW_RAW.ENGAGEMENTS::CLIENT_ID"
+      ],
+      "min_hops": 7,
+      "max_hops": 7,
+      "formulas": [],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_DIM",
+          "node": "Proj_Engagements",
+          "filter": "\"STATUS\" != 'CANCELLED'"
+        },
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_DIM",
+          "node": "Join_Eng_Client",
+          "type": "inner",
+          "on": [
+            "CLIENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        }
+      ],
+      "parameters": [
+        "P_SERVICE_LINE"
+      ]
+    },
+    "CLIENT_NAME": {
+      "column": "CLIENT_NAME",
+      "sources": [
+        "EDW_RAW.CLIENTS::CLIENT_NAME"
+      ],
+      "min_hops": 7,
+      "max_hops": 7,
+      "formulas": [],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_DIM",
+          "node": "Join_Eng_Client",
+          "type": "inner",
+          "on": [
+            "CLIENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        }
+      ],
+      "parameters": [
+        "P_SERVICE_LINE"
+      ]
+    },
+    "INDUSTRY": {
+      "column": "INDUSTRY",
+      "sources": [
+        "EDW_RAW.CLIENTS::INDUSTRY"
+      ],
+      "min_hops": 7,
+      "max_hops": 7,
+      "formulas": [],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_DIM",
+          "node": "Join_Eng_Client",
+          "type": "inner",
+          "on": [
+            "CLIENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        }
+      ],
+      "parameters": [
+        "P_SERVICE_LINE"
+      ]
+    },
+    "TARGET_CCY": {
+      "column": "TARGET_CCY",
+      "sources": [],
+      "min_hops": 0,
+      "max_hops": 0,
+      "formulas": [],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_REVENUE_CONVERTED",
+          "node": "Join_TS_FX",
+          "type": "leftOuter",
+          "on": [
+            "CURRENCY"
+          ],
+          "temporal": {
+            "column": "WORK_DATE",
+            "from": "VALID_FROM",
+            "to": "VALID_TO"
+          }
+        }
+      ],
+      "parameters": [
+        "P_SERVICE_LINE",
+        "P_TARGET_CCY"
+      ]
+    },
+    "TOTAL_HOURS": {
+      "column": "TOTAL_HOURS",
+      "sources": [
+        "EDW_RAW.TIMESHEETS::HOURS"
+      ],
+      "min_hops": 8,
+      "max_hops": 8,
+      "formulas": [],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        },
+        {
+          "view": "CV_TIMESHEET_BASE",
+          "node": "Proj_Timesheets",
+          "filter": "\"HOURS\" > 0 and \"WORK_DATE\" >= '$$P_FROM_DATE$$' and \"WORK_DATE\" <= '$$P_TO_DATE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_REVENUE_CONVERTED",
+          "node": "Join_TS_FX",
+          "type": "leftOuter",
+          "on": [
+            "CURRENCY"
+          ],
+          "temporal": {
+            "column": "WORK_DATE",
+            "from": "VALID_FROM",
+            "to": "VALID_TO"
+          }
+        }
+      ],
+      "parameters": [
+        "P_FROM_DATE",
+        "P_SERVICE_LINE",
+        "P_TARGET_CCY",
+        "P_TO_DATE"
+      ]
+    },
+    "REVENUE_TARGET": {
+      "column": "REVENUE_TARGET",
+      "sources": [
+        "EDW_RAW.FX_RATES::RATE",
+        "EDW_RAW.TIMESHEETS::BILL_RATE",
+        "EDW_RAW.TIMESHEETS::HOURS"
+      ],
+      "min_hops": 8,
+      "max_hops": 10,
+      "formulas": [
+        "\"BILLED_AMOUNT\" * IFNULL(\"RATE\", 1)",
+        "\"HOURS\" * IFNULL(\"BILL_RATE\", 0)"
+      ],
+      "filters": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Proj_Fiscal",
+          "filter": "'$$P_SERVICE_LINE$$' = 'ALL' or \"SERVICE_LINE\" = '$$P_SERVICE_LINE$$'"
+        },
+        {
+          "view": "CV_REVENUE_CONVERTED",
+          "node": "Proj_FX",
+          "filter": "\"TO_CCY\" = '$$P_TARGET_CCY$$'"
+        },
+        {
+          "view": "CV_TIMESHEET_BASE",
+          "node": "Proj_Timesheets",
+          "filter": "\"HOURS\" > 0 and \"WORK_DATE\" >= '$$P_FROM_DATE$$' and \"WORK_DATE\" <= '$$P_TO_DATE$$'"
+        }
+      ],
+      "joins": [
+        {
+          "view": "CV_ENGAGEMENT_REVENUE_RPT",
+          "node": "Join_Rev_Eng",
+          "type": "inner",
+          "on": [
+            "ENGAGEMENT_ID"
+          ],
+          "temporal": null
+        },
+        {
+          "view": "CV_REVENUE_CONVERTED",
+          "node": "Join_TS_FX",
+          "type": "leftOuter",
+          "on": [
+            "CURRENCY"
+          ],
+          "temporal": {
+            "column": "WORK_DATE",
+            "from": "VALID_FROM",
+            "to": "VALID_TO"
+          }
+        }
+      ],
+      "parameters": [
+        "P_FROM_DATE",
+        "P_SERVICE_LINE",
+        "P_TARGET_CCY",
+        "P_TO_DATE"
+      ]
+    }
+  }
+}

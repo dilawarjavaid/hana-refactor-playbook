@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic, simplified calculation view modelled on the SAP HANA
+  .hdbcalculationview structure. Layer 1 (dimension).
+  Engagements enriched with client attributes. Cancelled engagements are dropped.
+-->
+<Calculation:scenario xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:Calculation="http://www.sap.com/ndb/BiModelCalculation.ecore"
+    id="CV_ENGAGEMENT_DIM" dataCategory="DIMENSION" outputViewType="Projection">
+  <descriptions defaultDescription="Engagement dimension with client attributes"/>
+  <localVariables/>
+
+  <dataSources>
+    <DataSource id="ENGAGEMENTS" type="DATA_BASE_TABLE">
+      <columnObject schemaName="EDW_RAW" columnObjectName="ENGAGEMENTS"/>
+    </DataSource>
+    <DataSource id="CLIENTS" type="DATA_BASE_TABLE">
+      <columnObject schemaName="EDW_RAW" columnObjectName="CLIENTS"/>
+    </DataSource>
+  </dataSources>
+
+  <calculationViews>
+    <calculationView xsi:type="Calculation:ProjectionView" id="Proj_Engagements">
+      <viewAttributes>
+        <viewAttribute id="ENGAGEMENT_ID"/>
+        <viewAttribute id="CLIENT_ID"/>
+        <viewAttribute id="SERVICE_LINE"/>
+        <viewAttribute id="PARTNER_ID"/>
+        <viewAttribute id="STATUS"/>
+        <viewAttribute id="CURRENCY"/>
+      </viewAttributes>
+      <input node="#ENGAGEMENTS">
+        <mapping source="ENGAGEMENT_ID" target="ENGAGEMENT_ID"/>
+        <mapping source="CLIENT_ID" target="CLIENT_ID"/>
+        <mapping source="SERVICE_LINE" target="SERVICE_LINE"/>
+        <mapping source="PARTNER_ID" target="PARTNER_ID"/>
+        <mapping source="STATUS" target="STATUS"/>
+        <mapping source="CURRENCY" target="CURRENCY"/>
+      </input>
+      <filter>"STATUS" != 'CANCELLED'</filter>
+    </calculationView>
+
+    <calculationView xsi:type="Calculation:ProjectionView" id="Proj_Clients">
+      <viewAttributes>
+        <viewAttribute id="CLIENT_ID"/>
+        <viewAttribute id="CLIENT_NAME"/>
+        <viewAttribute id="INDUSTRY"/>
+        <viewAttribute id="COUNTRY"/>
+      </viewAttributes>
+      <input node="#CLIENTS">
+        <mapping source="CLIENT_ID" target="CLIENT_ID"/>
+        <mapping source="CLIENT_NAME" target="CLIENT_NAME"/>
+        <mapping source="INDUSTRY" target="INDUSTRY"/>
+        <mapping source="COUNTRY" target="COUNTRY"/>
+      </input>
+    </calculationView>
+
+    <calculationView xsi:type="Calculation:JoinView" id="Join_Eng_Client" joinType="inner">
+      <viewAttributes>
+        <viewAttribute id="ENGAGEMENT_ID"/>
+        <viewAttribute id="CLIENT_ID"/>
+        <viewAttribute id="SERVICE_LINE"/>
+        <viewAttribute id="PARTNER_ID"/>
+        <viewAttribute id="CURRENCY"/>
+        <viewAttribute id="CLIENT_NAME"/>
+        <viewAttribute id="INDUSTRY"/>
+        <viewAttribute id="COUNTRY"/>
+      </viewAttributes>
+      <input node="#Proj_Engagements">
+        <mapping source="ENGAGEMENT_ID" target="ENGAGEMENT_ID"/>
+        <mapping source="CLIENT_ID" target="CLIENT_ID"/>
+        <mapping source="SERVICE_LINE" target="SERVICE_LINE"/>
+        <mapping source="PARTNER_ID" target="PARTNER_ID"/>
+        <mapping source="CURRENCY" target="CURRENCY"/>
+      </input>
+      <input node="#Proj_Clients">
+        <mapping source="CLIENT_NAME" target="CLIENT_NAME"/>
+        <mapping source="INDUSTRY" target="INDUSTRY"/>
+        <mapping source="COUNTRY" target="COUNTRY"/>
+        <mapping source="CLIENT_ID" target="CLIENT_ID"/>
+      </input>
+      <joinAttribute name="CLIENT_ID"/>
+    </calculationView>
+  </calculationViews>
+
+  <logicalModel id="Join_Eng_Client">
+    <attributes>
+      <attribute id="ENGAGEMENT_ID" key="true"/>
+      <attribute id="CLIENT_ID"/>
+      <attribute id="SERVICE_LINE"/>
+      <attribute id="PARTNER_ID"/>
+      <attribute id="CURRENCY"/>
+      <attribute id="CLIENT_NAME"/>
+      <attribute id="INDUSTRY"/>
+      <attribute id="COUNTRY"/>
+    </attributes>
+  </logicalModel>
+</Calculation:scenario>

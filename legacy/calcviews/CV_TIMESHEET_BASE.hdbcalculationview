@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic, simplified calculation view modelled on the SAP HANA
+  .hdbcalculationview structure. Layer 1 (cube).
+  Valid timesheet entries in a date window, with billed amount in the
+  engagement's own currency.
+-->
+<Calculation:scenario xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:Calculation="http://www.sap.com/ndb/BiModelCalculation.ecore"
+    id="CV_TIMESHEET_BASE" dataCategory="CUBE" outputViewType="Projection">
+  <descriptions defaultDescription="Timesheet entries with billed amount (document currency)"/>
+
+  <localVariables>
+    <variable id="P_FROM_DATE" parameter="true">
+      <variableProperties datatype="DATE" defaultValue="2025-06-01" mandatory="false"/>
+    </variable>
+    <variable id="P_TO_DATE" parameter="true">
+      <variableProperties datatype="DATE" defaultValue="2026-05-31" mandatory="false"/>
+    </variable>
+  </localVariables>
+
+  <dataSources>
+    <DataSource id="TIMESHEETS" type="DATA_BASE_TABLE">
+      <columnObject schemaName="EDW_RAW" columnObjectName="TIMESHEETS"/>
+    </DataSource>
+  </dataSources>
+
+  <calculationViews>
+    <calculationView xsi:type="Calculation:ProjectionView" id="Proj_Timesheets">
+      <viewAttributes>
+        <viewAttribute id="ENTRY_ID"/>
+        <viewAttribute id="ENGAGEMENT_ID"/>
+        <viewAttribute id="EMPLOYEE_ID"/>
+        <viewAttribute id="WORK_DATE"/>
+        <viewAttribute id="HOURS"/>
+        <viewAttribute id="BILL_RATE"/>
+        <viewAttribute id="CURRENCY"/>
+      </viewAttributes>
+      <calculatedViewAttributes>
+        <calculatedViewAttribute id="BILLED_AMOUNT" datatype="DECIMAL" length="18" scale="2">
+          <formula>"HOURS" * IFNULL("BILL_RATE", 0)</formula>
+        </calculatedViewAttribute>
+      </calculatedViewAttributes>
+      <input node="#TIMESHEETS">
+        <mapping source="ENTRY_ID" target="ENTRY_ID"/>
+        <mapping source="ENGAGEMENT_ID" target="ENGAGEMENT_ID"/>
+        <mapping source="EMPLOYEE_ID" target="EMPLOYEE_ID"/>
+        <mapping source="WORK_DATE" target="WORK_DATE"/>
+        <mapping source="HOURS" target="HOURS"/>
+        <mapping source="BILL_RATE" target="BILL_RATE"/>
+        <mapping source="CURRENCY" target="CURRENCY"/>
+      </input>
+      <filter>"HOURS" &gt; 0 and "WORK_DATE" &gt;= '$$P_FROM_DATE$$' and "WORK_DATE" &lt;= '$$P_TO_DATE$$'</filter>
+    </calculationView>
+  </calculationViews>
+
+  <logicalModel id="Proj_Timesheets">
+    <attributes>
+      <attribute id="ENTRY_ID" key="true"/>
+      <attribute id="ENGAGEMENT_ID"/>
+      <attribute id="EMPLOYEE_ID"/>
+      <attribute id="WORK_DATE"/>
+      <attribute id="CURRENCY"/>
+    </attributes>
+    <baseMeasures>
+      <measure id="HOURS" aggregationType="sum"/>
+      <measure id="BILLED_AMOUNT" aggregationType="sum"/>
+    </baseMeasures>
+  </logicalModel>
+</Calculation:scenario>

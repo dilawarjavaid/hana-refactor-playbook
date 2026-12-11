@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic, simplified analytic privilege (row-level security) modelled on
+  the SAP HANA .hdbanalyticprivilege structure.
+  Users only see rows for the service lines assigned to their role.
+  In Databricks this becomes a Unity Catalog row filter (see governance/, Day 6).
+-->
+<Privilege:analyticPrivilege xmlns:Privilege="http://www.sap.com/ndb/BiModelPrivilege.ecore"
+    id="AP_SERVICE_LINE" privilegeType="SQL_ANALYTIC_PRIVILEGE">
+  <descriptions defaultDescription="Restrict revenue report rows by service line"/>
+  <securedModels>
+    <modelUri>/edw.finance/calculationviews/CV_ENGAGEMENT_REVENUE_RPT</modelUri>
+  </securedModels>
+  <whereSql>"SERVICE_LINE" IN (SELECT SERVICE_LINE FROM EDW_SEC.USER_SERVICE_LINES WHERE USER_NAME = SESSION_USER)</whereSql>
+</Privilege:analyticPrivilege>

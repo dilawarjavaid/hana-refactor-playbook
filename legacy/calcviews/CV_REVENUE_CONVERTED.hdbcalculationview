@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic, simplified calculation view modelled on the SAP HANA
+  .hdbcalculationview structure. Layer 2 (cube, stacked on CV_TIMESHEET_BASE).
+  Converts billed amount to the target currency using the FX rate valid on
+  the work date (temporal join). Missing rates silently fall back to 1.
+-->
+<Calculation:scenario xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:Calculation="http://www.sap.com/ndb/BiModelCalculation.ecore"
+    id="CV_REVENUE_CONVERTED" dataCategory="CUBE" outputViewType="Projection">
+  <descriptions defaultDescription="Timesheet revenue converted to target currency"/>
+
+  <localVariables>
+    <variable id="P_TARGET_CCY" parameter="true">
+      <variableProperties datatype="NVARCHAR" length="3" defaultValue="CAD" mandatory="false"/>
+    </variable>
+    <variable id="P_FROM_DATE" parameter="true">
+      <variableProperties datatype="DATE" defaultValue="2025-06-01" mandatory="false"/>
+    </variable>
+    <variable id="P_TO_DATE" parameter="true">
+      <variableProperties datatype="DATE" defaultValue="2026-05-31" mandatory="false"/>
+    </variable>
+  </localVariables>
+
+  <variableMappings>
+    <mapping dataSource="CV_TIMESHEET_BASE" parameterName="P_FROM_DATE" variable="P_FROM_DATE"/>
+    <mapping dataSource="CV_TIMESHEET_BASE" parameterName="P_TO_DATE" variable="P_TO_DATE"/>
+  </variableMappings>
+
+  <dataSources>
+    <DataSource id="CV_TIMESHEET_BASE" type="CALCULATION_VIEW">
+      <resourceUri>/edw.finance/calculationviews/CV_TIMESHEET_BASE</resourceUri>
+    </DataSource>
+    <DataSource id="FX_RATES" type="DATA_BASE_TABLE">
+      <columnObject schemaName="EDW_RAW" columnObjectName="FX_RATES"/>
+    </DataSource>
+  </dataSources>
+
+  <calculationViews>
+    <calculationView xsi:type="Calculation:ProjectionView" id="Proj_FX">
+      <viewAttributes>
+        <viewAttribute id="FROM_CCY"/>
+        <viewAttribute id="TO_CCY"/>
+        <viewAttribute id="VALID_FROM"/>
+        <viewAttribute id="VALID_TO"/>
+        <viewAttribute id="RATE"/>
+      </viewAttributes>
+      <input node="#FX_RATES">
+        <mapping source="FROM_CCY" target="FROM_CCY"/>
+        <mapping source="TO_CCY" target="TO_CCY"/>
+        <mapping source="VALID_FROM" target="VALID_FROM"/>
+        <mapping source="VALID_TO" target="VALID_TO"/>
+        <mapping source="RATE" target="RATE"/>
+      </input>
+      <filter>"TO_CCY" = '$$P_TARGET_CCY$$'</filter>
+    </calculationView>
+
+    <calculationView xsi:type="Calculation:JoinView" id="Join_TS_FX" joinType="leftOuter"
+        temporalColumn="WORK_DATE" temporalFromColumn="VALID_FROM" temporalToColumn="VALID_TO">
+      <viewAttributes>
+        <viewAttribute id="ENTRY_ID"/>
+        <viewAttribute id="ENGAGEMENT_ID"/>
+        <viewAttribute id="WORK_DATE"/>
+        <viewAttribute id="HOURS"/>
+        <viewAttribute id="BILLED_AMOUNT"/>
+        <viewAttribute id="CURRENCY"/>
+        <viewAttribute id="RATE"/>
+      </viewAttributes>
+      <calculatedViewAttributes>
+        <calculatedViewAttribute id="AMOUNT_TARGET" datatype="DECIMAL" length="18" scale="2">
+          <formula>"BILLED_AMOUNT" * IFNULL("RATE", 1)</formula>
+        </calculatedViewAttribute>
+        <calculatedViewAttribute id="TARGET_CCY" datatype="NVARCHAR" length="3">
+          <formula>'$$P_TARGET_CCY$$'</formula>
+        </calculatedViewAttribute>
+      </calculatedViewAttributes>
+      <input node="#CV_TIMESHEET_BASE">
+        <mapping source="ENTRY_ID" target="ENTRY_ID"/>
+        <mapping source="ENGAGEMENT_ID" target="ENGAGEMENT_ID"/>
+        <mapping source="WORK_DATE" target="WORK_DATE"/>
+        <mapping source="HOURS" target="HOURS"/>
+        <mapping source="BILLED_AMOUNT" target="BILLED_AMOUNT"/>
+        <mapping source="CURRENCY" target="CURRENCY"/>
+      </input>
+      <input node="#Proj_FX">
+        <mapping source="RATE" target="RATE"/>
+        <mapping source="FROM_CCY" target="CURRENCY"/>
+      </input>
+      <joinAttribute name="CURRENCY"/>
+    </calculationView>
+  </calculationViews>
+
+  <logicalModel id="Join_TS_FX">
+    <attributes>
+      <attribute id="ENTRY_ID" key="true"/>
+      <attribute id="ENGAGEMENT_ID"/>
+      <attribute id="WORK_DATE"/>
+      <attribute id="CURRENCY"/>
+      <attribute id="TARGET_CCY"/>
+    </attributes>
+    <baseMeasures>
+      <measure id="HOURS" aggregationType="sum"/>
+      <measure id="BILLED_AMOUNT" aggregationType="sum"/>
+      <measure id="AMOUNT_TARGET" aggregationType="sum"/>
+    </baseMeasures>
+  </logicalModel>
+</Calculation:scenario>

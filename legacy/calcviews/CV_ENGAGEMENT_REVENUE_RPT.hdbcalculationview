@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic, simplified calculation view modelled on the SAP HANA
+  .hdbcalculationview structure. Layer 3 (top-level report cube).
+  Revenue by fiscal period, service line and client. Fiscal year starts
+  1 June (June = P01, May = P12). Protected by AP_SERVICE_LINE.
+-->
+<Calculation:scenario xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:Calculation="http://www.sap.com/ndb/BiModelCalculation.ecore"
+    id="CV_ENGAGEMENT_REVENUE_RPT" dataCategory="CUBE" outputViewType="Aggregation"
+    applyPrivilegeType="SQL_ANALYTIC_PRIVILEGE">
+  <descriptions defaultDescription="Engagement revenue report (feeds the Revenue dashboard)"/>
+
+  <localVariables>
+    <variable id="P_TARGET_CCY" parameter="true">
+      <variableProperties datatype="NVARCHAR" length="3" defaultValue="CAD" mandatory="false"/>
+    </variable>
+    <variable id="P_FROM_DATE" parameter="true">
+      <variableProperties datatype="DATE" defaultValue="2025-06-01" mandatory="false"/>
+    </variable>
+    <variable id="P_TO_DATE" parameter="true">
+      <variableProperties datatype="DATE" defaultValue="2026-05-31" mandatory="false"/>
+    </variable>
+    <variable id="P_SERVICE_LINE" parameter="true">
+      <variableProperties datatype="NVARCHAR" length="20" defaultValue="ALL" mandatory="false"/>
+    </variable>
+  </localVariables>
+
+  <variableMappings>
+    <mapping dataSource="CV_REVENUE_CONVERTED" parameterName="P_TARGET_CCY" variable="P_TARGET_CCY"/>
+    <mapping dataSource="CV_REVENUE_CONVERTED" parameterName="P_FROM_DATE" variable="P_FROM_DATE"/>
+    <mapping dataSource="CV_REVENUE_CONVERTED" parameterName="P_TO_DATE" variable="P_TO_DATE"/>
+  </variableMappings>
+
+  <dataSources>
+    <DataSource id="CV_REVENUE_CONVERTED" type="CALCULATION_VIEW">
+      <resourceUri>/edw.finance/calculationviews/CV_REVENUE_CONVERTED</resourceUri>
+    </DataSource>
+    <DataSource id="CV_ENGAGEMENT_DIM" type="CALCULATION_VIEW">
+      <resourceUri>/edw.finance/calculationviews/CV_ENGAGEMENT_DIM</resourceUri>
+    </DataSource>
+  </dataSources>
+
+  <calculationViews>
+    <calculationView xsi:type="Calculation:JoinView" id="Join_Rev_Eng" joinType="inner">
+      <viewAttributes>
+        <viewAttribute id="ENGAGEMENT_ID"/>
+        <viewAttribute id="WORK_DATE"/>
+        <viewAttribute id="HOURS"/>
+        <viewAttribute id="AMOUNT_TARGET"/>
+        <viewAttribute id="TARGET_CCY"/>
+        <viewAttribute id="SERVICE_LINE"/>
+        <viewAttribute id="CLIENT_ID"/>
+        <viewAttribute id="CLIENT_NAME"/>
+        <viewAttribute id="INDUSTRY"/>
+      </viewAttributes>
+      <input node="#CV_REVENUE_CONVERTED">
+        <mapping source="ENGAGEMENT_ID" target="ENGAGEMENT_ID"/>
+        <mapping source="WORK_DATE" target="WORK_DATE"/>
+        <mapping source="HOURS" target="HOURS"/>
+        <mapping source="AMOUNT_TARGET" target="AMOUNT_TARGET"/>
+        <mapping source="TARGET_CCY" target="TARGET_CCY"/>
+      </input>
+      <input node="#CV_ENGAGEMENT_DIM">
+        <mapping source="SERVICE_LINE" target="SERVICE_LINE"/>
+        <mapping source="CLIENT_ID" target="CLIENT_ID"/>
+        <mapping source="CLIENT_NAME" target="CLIENT_NAME"/>
+        <mapping source="INDUSTRY" target="INDUSTRY"/>
+        <mapping source="ENGAGEMENT_ID" target="ENGAGEMENT_ID"/>
+      </input>
+      <joinAttribute name="ENGAGEMENT_ID"/>
+    </calculationView>
+
+    <calculationView xsi:type="Calculation:ProjectionView" id="Proj_Fiscal">
+      <viewAttributes>
+        <viewAttribute id="SERVICE_LINE"/>
+        <viewAttribute id="CLIENT_ID"/>
+        <viewAttribute id="CLIENT_NAME"/>
+        <viewAttribute id="INDUSTRY"/>
+        <viewAttribute id="HOURS"/>
+        <viewAttribute id="AMOUNT_TARGET"/>
+        <viewAttribute id="TARGET_CCY"/>
+      </viewAttributes>
+      <calculatedViewAttributes>
+        <calculatedViewAttribute id="FISCAL_YEAR" datatype="INTEGER">
+          <formula>if(month("WORK_DATE") &gt;= 6, year("WORK_DATE") + 1, year("WORK_DATE"))</formula>
+        </calculatedViewAttribute>
+        <calculatedViewAttribute id="FISCAL_PERIOD" datatype="INTEGER">
+          <formula>if(month("WORK_DATE") &gt;= 6, month("WORK_DATE") - 5, month("WORK_DATE") + 7)</formula>
+        </calculatedViewAttribute>
+      </calculatedViewAttributes>
+      <input node="#Join_Rev_Eng">
+        <mapping source="SERVICE_LINE" target="SERVICE_LINE"/>
+        <mapping source="CLIENT_ID" target="CLIENT_ID"/>
+        <mapping source="CLIENT_NAME" target="CLIENT_NAME"/>
+        <mapping source="INDUSTRY" target="INDUSTRY"/>
+        <mapping source="HOURS" target="HOURS"/>
+        <mapping source="AMOUNT_TARGET" target="AMOUNT_TARGET"/>
+        <mapping source="TARGET_CCY" target="TARGET_CCY"/>
+        <mapping source="WORK_DATE" target="WORK_DATE"/>
+      </input>
+      <filter>'$$P_SERVICE_LINE$$' = 'ALL' or "SERVICE_LINE" = '$$P_SERVICE_LINE$$'</filter>
+    </calculationView>
+
+    <calculationView xsi:type="Calculation:AggregationView" id="Agg_Report">
+      <viewAttributes>
+        <viewAttribute id="FISCAL_YEAR"/>
+        <viewAttribute id="FISCAL_PERIOD"/>
+        <viewAttribute id="SERVICE_LINE"/>
+        <viewAttribute id="CLIENT_ID"/>
+        <viewAttribute id="CLIENT_NAME"/>
+        <viewAttribute id="INDUSTRY"/>
+        <viewAttribute id="TARGET_CCY"/>
+        <viewAttribute id="TOTAL_HOURS" aggregationType="sum"/>
+        <viewAttribute id="REVENUE_TARGET" aggregationType="sum"/>
+      </viewAttributes>
+      <input node="#Proj_Fiscal">
+        <mapping source="FISCAL_YEAR" target="FISCAL_YEAR"/>
+        <mapping source="FISCAL_PERIOD" target="FISCAL_PERIOD"/>
+        <mapping source="SERVICE_LINE" target="SERVICE_LINE"/>
+        <mapping source="CLIENT_ID" target="CLIENT_ID"/>
+        <mapping source="CLIENT_NAME" target="CLIENT_NAME"/>
+        <mapping source="INDUSTRY" target="INDUSTRY"/>
+        <mapping source="TARGET_CCY" target="TARGET_CCY"/>
+        <mapping source="HOURS" target="TOTAL_HOURS"/>
+        <mapping source="AMOUNT_TARGET" target="REVENUE_TARGET"/>
+      </input>
+    </calculationView>
+  </calculationViews>
+
+  <logicalModel id="Agg_Report">
+    <attributes>
+      <attribute id="FISCAL_YEAR"/>
+      <attribute id="FISCAL_PERIOD"/>
+      <attribute id="SERVICE_LINE"/>
+      <attribute id="CLIENT_ID"/>
+      <attribute id="CLIENT_NAME"/>
+      <attribute id="INDUSTRY"/>
+      <attribute id="TARGET_CCY"/>
+    </attributes>
+    <baseMeasures>
+      <measure id="TOTAL_HOURS" aggregationType="sum"/>
+      <measure id="REVENUE_TARGET" aggregationType="sum"/>
+    </baseMeasures>
+  </logicalModel>
+</Calculation:scenario>

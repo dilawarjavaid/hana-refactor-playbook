@@ -1,0 +1,72 @@
+{
+  "view": "CV_ENGAGEMENT_DIM",
+  "target_entities": [
+    "engagement",
+    "client"
+  ],
+  "mappings": [
+    {
+      "legacy_column": "ENGAGEMENT_ID",
+      "target_entity": "engagement",
+      "target_attribute": "engagement_id",
+      "rule": "Direct mapping from EDW_RAW.ENGAGEMENTS.ENGAGEMENT_ID where STATUS != 'CANCELLED'. Primary key.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "CLIENT_ID",
+      "target_entity": "engagement",
+      "target_attribute": "client_id",
+      "rule": "Direct mapping from EDW_RAW.ENGAGEMENTS.CLIENT_ID; serves as foreign key linking engagement to client.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "SERVICE_LINE",
+      "target_entity": "engagement",
+      "target_attribute": "service_line",
+      "rule": "Direct mapping from EDW_RAW.ENGAGEMENTS.SERVICE_LINE.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "PARTNER_ID",
+      "target_entity": "engagement",
+      "target_attribute": "partner_id",
+      "rule": "Direct mapping from EDW_RAW.ENGAGEMENTS.PARTNER_ID.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "CURRENCY",
+      "target_entity": "engagement",
+      "target_attribute": "currency",
+      "rule": "Direct mapping from EDW_RAW.ENGAGEMENTS.CURRENCY.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "CLIENT_NAME",
+      "target_entity": "client",
+      "target_attribute": "client_name",
+      "rule": "Direct mapping from EDW_RAW.CLIENTS.CLIENT_NAME joined on CLIENT_ID.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "INDUSTRY",
+      "target_entity": "client",
+      "target_attribute": "industry",
+      "rule": "Direct mapping from EDW_RAW.CLIENTS.INDUSTRY joined on CLIENT_ID.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "COUNTRY",
+      "target_entity": "client",
+      "target_attribute": "country",
+      "rule": "Direct mapping from EDW_RAW.CLIENTS.COUNTRY joined on CLIENT_ID.",
+      "carried_forward": true
+    }
+  ],
+  "parameter_handling": [],
+  "decisions_needed": [
+    "Confirm whether CANCELLED and NULL status engagements should continue to be filtered out at ingestion/dimension modeling, or retained in the target lakehouse engagement entity with status attribute preserved.",
+    "Confirm whether orphan engagements without a corresponding client record in EDW_RAW.CLIENTS should be dropped via INNER JOIN or retained using a LEFT JOIN with a default 'Unknown' client dimension row to prevent fact table data loss.",
+    "Decide whether to populate start_date and status from EDW_RAW.ENGAGEMENTS into the target engagement entity (both exist in EIM target entity definition but were omitted from the legacy view output).",
+    "Confirm primary key uniqueness rules on EDW_RAW.CLIENTS to guarantee 1:N cardinality with engagements and avoid fan-out."
+  ]
+}

@@ -1,0 +1,32 @@
+# Migration playbook: the repeatable steps for refactoring one calculation view.
+# Each step has an owner and says whether an agent drafts it.
+# Every agent step stops at a human gate. Nothing advances without approval.
+
+steps:
+  - id: analyze
+    name: Explain the legacy view and list its business rules
+    owner: data engineer
+    agent: true
+    output: analyze.md
+    checks: [mentions_parameters, mentions_filters, mentions_null_defaults]
+
+  - id: stm
+    name: Draft the source-to-target mapping onto EIM entities
+    owner: data engineer + data steward
+    agent: true
+    output: stm.json
+    json: true
+    checks: [valid_stm_json, covers_output_columns, targets_exist_in_eim]
+
+  - id: codegen
+    name: Draft the Databricks SQL for the target entity
+    owner: data engineer
+    agent: true
+    output: codegen.sql
+    checks: [sql_parses, no_pii_columns, uses_stm_targets]
+
+  - id: promote
+    name: Promote to the next environment
+    owner: lead engineer
+    agent: false        # no agent promotions until the gates are proven
+    output: promote.md

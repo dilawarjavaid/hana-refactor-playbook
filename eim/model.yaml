@@ -1,0 +1,33 @@
+# Enterprise Information Model (EIM) for the target lakehouse.
+# Domain -> subdomain -> entity. Every refactored data product must map to
+# an entity here. Synthetic, for this reference project.
+
+domains:
+  finance:
+    description: Financial performance of client engagements
+    subdomains:
+      engagement_management:
+        entities:
+          client:
+            grain: one row per client
+            key: [client_id]
+            attributes: [client_id, client_name, industry, country, tax_id]
+            pii: [tax_id]
+          engagement:
+            grain: one row per engagement
+            key: [engagement_id]
+            attributes: [engagement_id, client_id, service_line, partner_id, start_date, status, currency]
+      revenue:
+        entities:
+          timesheet_entry:
+            grain: one row per valid timesheet entry
+            key: [entry_id]
+            attributes: [entry_id, engagement_id, employee_id, work_date, hours, bill_rate, billed_amount, currency]
+          fx_rate:
+            grain: one row per currency pair per validity period
+            key: [from_ccy, to_ccy, valid_from]
+            attributes: [from_ccy, to_ccy, valid_from, valid_to, rate]
+          engagement_revenue:
+            grain: one row per timesheet entry per target currency
+            key: [entry_id, target_ccy]
+            attributes: [entry_id, engagement_id, work_date, fiscal_year, fiscal_period, hours, billed_amount, target_ccy, fx_rate, revenue_target, fx_rate_missing]

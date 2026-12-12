@@ -23,7 +23,7 @@ SAP HANA–style calculation-view data warehouse into a **Databricks lakehouse**
 
 - [x] Day 1: synthetic legacy EDW (calculation views, source data, report baseline)
 - [x] Day 2: column-level lineage extractor
-- [ ] Day 3: agent playbook with human gates
+- [x] Day 3: agent playbook with evidence checks and human gates
 - [ ] Day 4: lakehouse (bronze, silver, FDP, CDP)
 - [ ] Day 5: reconciliation and evidence report
 - [ ] Day 6: governance, deployment and CI
@@ -40,6 +40,27 @@ python legacy/build_legacy_report.py
 python -m lineage.build_lineage
 pytest
 ```
+
+## The agent playbook (Day 3)
+
+Each calculation view goes through the steps in
+[playbook/playbook.yaml](playbook/playbook.yaml). An agent (Gemini) drafts each
+step, automated **evidence checks** compare the draft to the extracted lineage,
+the EIM and a SQL parser, and a **human approves or rejects** it. Nothing moves
+to the next step without approval, and the promote step has no agent at all.
+Every rejection is logged by category and can add a new rule to
+[playbook/guardrails.md](playbook/guardrails.md), so the same mistake can't
+repeat on the next view.
+
+```bash
+python -m playbook.run CV_TIMESHEET_BASE analyze   # draft -> checks -> human gate
+python -m playbook.run CV_TIMESHEET_BASE stm
+python -m playbook.run CV_TIMESHEET_BASE codegen
+python -m playbook.run CV_TIMESHEET_BASE promote   # manual, no agent
+python -m playbook.status                          # progress + AI delivery metrics
+```
+
+Add `--provider mock` to try it without an API key.
 
 The lineage output is in [lineage/output/LINEAGE_REPORT.md](lineage/output/LINEAGE_REPORT.md).
 

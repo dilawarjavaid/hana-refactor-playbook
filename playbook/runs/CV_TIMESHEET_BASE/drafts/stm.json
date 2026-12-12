@@ -1,0 +1,74 @@
+{
+  "view": "CV_TIMESHEET_BASE",
+  "target_entities": [
+    "timesheet_entry"
+  ],
+  "mappings": [
+    {
+      "legacy_column": "ENTRY_ID",
+      "target_entity": "timesheet_entry",
+      "target_attribute": "entry_id",
+      "rule": "Direct pass-through from EDW_RAW.TIMESHEETS.ENTRY_ID",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "ENGAGEMENT_ID",
+      "target_entity": "timesheet_entry",
+      "target_attribute": "engagement_id",
+      "rule": "Direct pass-through from EDW_RAW.TIMESHEETS.ENGAGEMENT_ID",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "EMPLOYEE_ID",
+      "target_entity": "timesheet_entry",
+      "target_attribute": "employee_id",
+      "rule": "Direct pass-through from EDW_RAW.TIMESHEETS.EMPLOYEE_ID",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "WORK_DATE",
+      "target_entity": "timesheet_entry",
+      "target_attribute": "work_date",
+      "rule": "Direct pass-through from EDW_RAW.TIMESHEETS.WORK_DATE",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "CURRENCY",
+      "target_entity": "timesheet_entry",
+      "target_attribute": "currency",
+      "rule": "Direct pass-through from EDW_RAW.TIMESHEETS.CURRENCY",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "HOURS",
+      "target_entity": "timesheet_entry",
+      "target_attribute": "hours",
+      "rule": "Direct pass-through from EDW_RAW.TIMESHEETS.HOURS where HOURS > 0",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "BILLED_AMOUNT",
+      "target_entity": "timesheet_entry",
+      "target_attribute": "billed_amount",
+      "rule": "Calculated as HOURS * COALESCE(BILL_RATE, 0) with DECIMAL(18, 2) precision",
+      "carried_forward": true
+    }
+  ],
+  "parameter_handling": [
+    {
+      "parameter": "P_FROM_DATE",
+      "approach": "filter column",
+      "reason": "Default '2025-06-01' is a legacy reporting filter. The lakehouse entity timesheet_entry should persist all historical records partitioned or indexed on work_date, allowing downstream consumers to query by date range."
+    },
+    {
+      "parameter": "P_TO_DATE",
+      "approach": "filter column",
+      "reason": "Default '2026-05-31' is a legacy reporting filter. Persist all historical records in the target lakehouse entity and apply date boundary filters at the query or consumption layer."
+    }
+  ],
+  "decisions_needed": [
+    "Confirm whether negative hours (e.g., timesheet cancellations, credit adjustments) should remain excluded via HOURS > 0 or retained in the lakehouse timesheet_entry entity.",
+    "Decide whether bill_rate from the raw timesheets source should be populated on the timesheet_entry target entity, as the target entity schema defines bill_rate but the legacy view omitted it.",
+    "Confirm removal of parameter-based date bounds (P_FROM_DATE / P_TO_DATE) from the storage layer in favor of full historical persistence partitioned on work_date."
+  ]
+}

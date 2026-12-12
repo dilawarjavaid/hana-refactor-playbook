@@ -16,7 +16,7 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - uses: actions/setup-java@v45     # PySpark needs Java
+      - uses: actions/setup-java@v5     # PySpark needs Java
         with:
           distribution: temurin
           java-version: "17"

@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd().resolve().parents[1]))
 from lakehouse import transforms as T
-from lakehouse.config import resolve_catalog
+from lakehouse.config import get_catalog
 
-catalog = resolve_catalog(spark)
+catalog = get_catalog(spark, dbutils)
 prefix = f"{catalog}."
 
 spark.sql(T.bdp_sql(prefix))

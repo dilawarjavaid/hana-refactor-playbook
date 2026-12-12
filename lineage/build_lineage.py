@@ -23,7 +23,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 import networkx as nx  # noqa: E402
 
 from lineage.graph import (  # noqa: E402
-    build_column_graph, build_order, build_view_graph, col, trace_column,
+    build_column_graph,
+    build_order,
+    build_view_graph,
+    col,
+    trace_column,
 )
 from lineage.parser import parse_folder  # noqa: E402
 

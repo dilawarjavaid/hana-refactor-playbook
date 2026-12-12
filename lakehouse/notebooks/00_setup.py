@@ -12,18 +12,26 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd().resolve().parents[1]))
-from lakehouse.config import (FALLBACK_CATALOG, PREFERRED_CATALOG, SCHEMAS, TABLES,
-                              landing_path, repo_root)
+from lakehouse.config import (
+    FALLBACK_CATALOG,
+    PREFERRED_CATALOG,
+    SCHEMAS,
+    TABLES,
+    catalog_param,
+    landing_path,
+    repo_root,
+)
 
 # COMMAND ----------
 
 # Environments are separated at the catalog level (<env>_<domain>).
 # Free Edition may not allow creating catalogs; fall back to the default one.
+wanted = catalog_param(dbutils) or PREFERRED_CATALOG   # bundle target sets e.g. prod_finance
 try:
-    spark.sql(f"CREATE CATALOG IF NOT EXISTS {PREFERRED_CATALOG}")
-    catalog = PREFERRED_CATALOG
+    spark.sql(f"CREATE CATALOG IF NOT EXISTS {wanted}")
+    catalog = wanted
 except Exception as e:  # noqa: BLE001
-    print(f"Could not create {PREFERRED_CATALOG} ({type(e).__name__}); using {FALLBACK_CATALOG}.")
+    print(f"Could not create {wanted} ({type(e).__name__}); using {FALLBACK_CATALOG}.")
     catalog = FALLBACK_CATALOG
 
 for schema in SCHEMAS:

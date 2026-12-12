@@ -17,11 +17,11 @@ sys.path.insert(0, str(Path.cwd().resolve().parents[1]))
 import pandas as pd
 
 from lakehouse import transforms as T
-from lakehouse.config import repo_root, resolve_catalog
+from lakehouse.config import get_catalog, repo_root
 from reconcile.engine import load_known_differences, reconcile
 from reconcile.report import render
 
-catalog = resolve_catalog(spark)
+catalog = get_catalog(spark, dbutils)
 legacy_dir = repo_root() / "legacy" / "report_output"
 manifest = json.loads((legacy_dir / "manifest.json").read_text())
 known = load_known_differences()

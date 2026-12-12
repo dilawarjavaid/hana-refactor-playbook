@@ -12,9 +12,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path.cwd().resolve().parents[1]))
 from pyspark.sql import functions as F
 
-from lakehouse.config import TABLES, landing_path, resolve_catalog
+from lakehouse.config import TABLES, get_catalog, landing_path
 
-catalog = resolve_catalog(spark)
+catalog = get_catalog(spark, dbutils)
 landing = landing_path(catalog)
 
 # COMMAND ----------

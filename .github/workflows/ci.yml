@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - uses: actions/setup-java@v4      # PySpark needs Java
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install
+        run: pip install -r requirements.txt ruff==0.16.9
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Rebuild lineage from the calculation views
+        run: python -m lineage.build_lineage
+
+      - name: Test (lineage, playbook gates, Spark lakehouse, reconciliation)
+        run: pytest -v

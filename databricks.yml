@@ -1,0 +1,77 @@
+# Declarative Automation Bundle: the whole pipeline deployed as code.
+#   databricks bundle validate
+#   databricks bundle deploy -t dev
+#   databricks bundle run -t dev hana_refactor_pipeline
+#
+# Environments are separated by catalog: dev -> dev_finance, prod -> prod_finance.
+# Promotion = deploying the same reviewed code to the prod target, never editing by hand.
+
+bundle:
+  name: hana-refactor-playbook
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment
+    default: dev_finance
+
+sync:
+  exclude:
+    - .venv/**
+    - .env
+
+resources:
+  jobs:
+    hana_refactor_pipeline:
+      name: hana-refactor-pipeline-${bundle.target}
+      description: Legacy HANA revenue report refactored to the lakehouse, with reconciliation and governance.
+      max_concurrent_runs: 1
+      tags:
+        domain: finance
+        project: hana-refactor-playbook
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+      # No cluster defined: tasks run on serverless compute.
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ./lakehouse/notebooks/00_setup.py
+        - task_key: bronze
+          depends_on: [{ task_key: setup }]
+          notebook_task:
+            notebook_path: ./lakehouse/notebooks/01_bronze.py
+        - task_key: silver
+          depends_on: [{ task_key: bronze }]
+          notebook_task:
+            notebook_path: ./lakehouse/notebooks/02_silver.py
+        - task_key: fdp
+          depends_on: [{ task_key: silver }]
+          notebook_task:
+            notebook_path: ./lakehouse/notebooks/03_fdp.py
+        - task_key: bdp_cdp
+          depends_on: [{ task_key: fdp }]
+          notebook_task:
+            notebook_path: ./lakehouse/notebooks/04_bdp_cdp.py
+        - task_key: governance
+          depends_on: [{ task_key: bdp_cdp }]
+          notebook_task:
+            notebook_path: ./lakehouse/notebooks/06_governance.py
+        - task_key: reconcile
+          depends_on: [{ task_key: governance }]
+          notebook_task:
+            notebook_path: ./lakehouse/notebooks/05_reconcile.py
+
+targets:
+  dev:
+    mode: development          # job name prefixed with your user name; safe to experiment
+    default: true
+    workspace:
+      host: https://REPLACE-WITH-YOUR-WORKSPACE.cloud.databricks.com
+
+  prod:
+    mode: production
+    variables:
+      catalog: prod_finance
+    workspace:
+      host: https://REPLACE-WITH-YOUR-WORKSPACE.cloud.databricks.com
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

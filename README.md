@@ -1,34 +1,135 @@
 # hana-refactor-playbook
 
-A reference implementation of an **AI-assisted, human-gated refactor** of a
-SAP HANA–style calculation-view data warehouse into a **Databricks lakehouse**
-(bronze → silver → gold, with foundational and consumption data products).
+[![CI](https://github.com/dilawarjavaid/hana-refactor-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/dilawarjavaid/hana-refactor-playbook/actions/workflows/ci.yml)
 
-> **Note:** this is a learning and reference project built on **synthetic
-> data**. The legacy calculation views are simplified files modelled on the
-> HANA `.hdbcalculationview` structure, not exports from a real system.
+An **AI-assisted, human-gated refactor** of a SAP HANA–style calculation-view
+warehouse into a **Databricks lakehouse**, with column-level lineage, an agent
+migration playbook, medallion data products, report-level reconciliation and
+Unity Catalog governance, all deployed as code.
 
-## What it demonstrates
+> **Scope note:** a learning and reference project on **synthetic data**. The
+> legacy calculation views are simplified files modelled on the HANA
+> `.hdbcalculationview` XML structure, not exports from a real system. The
+> lakehouse runs on Databricks Free Edition (serverless, Unity Catalog).
 
-- Parsing legacy calculation views into **column-level lineage**
-- A **migration playbook** where AI agents draft each step and a human
-  approves it at a gate
-- **Refactoring** stacked views into domain entities rather than copying them
-- **Reconciliation** against legacy report output when the structure no longer
-  matches
-- **Unity Catalog governance as code**: environment catalogs, role groups,
-  PII masks and row filters
+## The problem it models
 
-## Progress
+Stacked calculation views carry years of hidden business logic: input
+parameters, temporal joins, `IFNULL` defaults, row-level privileges. A
+lift-and-shift copies that debt into the new platform. This project instead
+**refactors** the views onto a domain model (domain → subdomain → entity) and
+proves the result is still correct.
 
-- [x] Day 1: synthetic legacy EDW (calculation views, source data, report baseline)
-- [x] Day 2: column-level lineage extractor
-- [x] Day 3: agent playbook with evidence checks and human gates
-- [x] Day 4: lakehouse on Databricks (Auto Loader bronze, silver, FDP, BDP, CDP)
-- [x] Day 5: report-level reconciliation with an HTML evidence report
-- [ ] Day 6: governance, deployment and CI
+```
+ legacy/          lineage/           playbook/               lakehouse/                 reconcile/
+ ───────          ────────           ─────────               ──────────                 ──────────
+ 4 stacked   ──►  column-level  ──►  AI drafts each step ──► bronze ► silver ► FDP  ──► same params,
+ calc views       lineage,           evidence checks         (Auto Loader)    │          report grain,
+ + privilege      hop counts,        HUMAN GATE              BDP ◄────────────┤          known-differences
+ + report         build order        guardrails              CDP (legacy shape)          register ► evidence
+                                                                   │                     report + sign-off
+                                     governance/ ─────────► UC masks, row filters, grants, tags
+                                     databricks.yml ──────► one job, dev / prod catalogs
+```
 
-## Quick start
+## Results
+
+| Parameter set | Rows matched | Verdict |
+|---|---|---|
+| CAD, FY2026, all service lines | 1,691 / 1,691 | PASS: 1 row differs by 0.01 (rounding, KD-001) |
+| USD, FY2026, all service lines | 1,691 / 1,691 | PASS: 2 rows differ by 0.01; 38 rows flagged `FX_RATE_MISSING` (KD-002) |
+| CAD, Sep–Dec 2025, AUDIT only | 140 / 140 | PASS: exact |
+
+Evidence report: [docs/reconciliation_report.html](docs/reconciliation_report.html).
+The legacy bug it surfaced (missing FX rates silently converted at 1.0) is
+documented in [ADR-001](docs/adr/ADR-001-missing-fx-rates.md).
+
+## 1 · Legacy EDW (synthetic)
+
+[legacy/](legacy/): four stacked calculation views with input parameters, a
+temporal FX join, `IFNULL` defaults and a fiscal calendar, plus an analytic
+privilege, generated source data and the "HANA report output" baseline.
+The business rules a migration must preserve are listed in
+[LEGACY_NOTES.md](legacy/LEGACY_NOTES.md).
+
+## 2 · Column-level lineage
+
+`python -m lineage.build_lineage` parses the XML into a column graph. It gives
+the migration build order (topological sort), the source columns and hop count
+for every report column, and the formulas, joins, filters and parameters on
+each path. Output: [LINEAGE_REPORT.md](lineage/output/LINEAGE_REPORT.md) and
+`lineage.json`, which is the context the agents get.
+
+## 3 · Agent playbook with human gates
+
+[playbook/playbook.yaml](playbook/playbook.yaml) defines the repeatable steps
+for one view: **analyze → source-to-target mapping → code → promote**. Each step
+has an owner and says whether an agent drafts it.
+
+- An agent (Gemini) drafts the step from the XML, lineage, EIM and approved upstream work.
+- **Evidence checks** test the draft against facts extracted deterministically:
+  every parameter and default named, every `IFNULL` called out, every column
+  mapped to a real EIM attribute, SQL that parses, no PII selected.
+- A **human approves or rejects**. Nothing advances without approval, and
+  `promote` has no agent at all.
+- Every rejection is logged by category and can add a rule to
+  [guardrails.md](playbook/guardrails.md) for all future prompts.
+- `python -m playbook.status` reports first-pass approval rate, reviewer edits
+  and rejection categories.
+
+The full audit trail (prompts, drafts, approved outputs, gate logs) is in `playbook/runs/`.
+
+## 4 · Lakehouse on Databricks
+
+| Layer | Objects | Notes |
+|---|---|---|
+| Bronze | `bronze.*` | Auto Loader, incremental with checkpoints, raw strings plus lineage metadata |
+| Silver | `client`, `engagement`, `timesheet_entry`, `fx_rate` | Typed, deduplicated, no business filtering |
+| FDP | the same entities plus `engagement_revenue` | Legacy rules applied explicitly (`LEGACY RULE` in code); CAD and USD materialised; liquid clustering |
+| BDP | `client_revenue_summary` | Business-owned, built from FDPs |
+| CDP | `engagement_revenue_rpt` | Temporary, in the legacy report's shape; input parameters → filter columns |
+
+All logic is in [lakehouse/transforms.py](lakehouse/transforms.py) as pure
+PySpark, so the notebooks and the CI tests run the same code.
+Parameter handling: [ADR-002](docs/adr/ADR-002-input-parameters.md).
+
+![Unity Catalog lineage](docs/images/uc_lineage.png)
+
+## 5 · Reconciliation
+
+Tables don't line up one to one after a refactor, so the comparison happens at
+the **report** level with the **same parameters** on both sides. A difference
+passes only if it is in the
+[known-differences register](reconcile/known_differences.yaml). Notebook
+`05_reconcile` writes the HTML evidence report (with sign-off) to a volume and
+appends every run to `audit.reconciliation_runs`.
+
+## 6 · Governance as code
+
+[governance/grants.sql](governance/grants.sql) and notebook `06_governance`:
+
+| Legacy (HANA) | Lakehouse (Unity Catalog) |
+|---|---|
+| Analytic privilege `AP_SERVICE_LINE` | Row filter on `fdp.engagement`, driven by an entitlements table |
+| Raw `TAX_ID`, no masking | Column mask: only `finance_pii_readers` see full values |
+| Schema-level roles | Least-privilege grants per role group and layer |
+| none | Tags for domain, layer, EIM entity and PII |
+| One system for all environments | Catalog per environment: `dev_finance`, `prod_finance` |
+
+The notebook proves the row filter works by restricting itself to two service
+lines and querying the CDP view.
+
+## 7 · Deployment and CI
+
+- [databricks.yml](databricks.yml): a Declarative Automation Bundle that deploys the
+  whole pipeline as one serverless job (setup → bronze → silver → FDP → BDP/CDP →
+  governance → reconcile). Targets `dev` and `prod` differ only by catalog, so
+  promotion means deploying the same reviewed code, never editing by hand.
+- [CI](.github/workflows/ci.yml): lint, rebuild lineage, and run every test on each
+  push. That includes the Spark tests, which build all layers from the raw files and
+  reconcile them to the legacy reports.
+
+## Run it
 
 ```bash
 python -m venv .venv
@@ -39,72 +140,25 @@ python legacy/generate_data.py
 python legacy/build_legacy_report.py
 python -m lineage.build_lineage
 pytest
+
+# Agent playbook (needs GEMINI_API_KEY and GEMINI_MODEL in .env, or use --provider mock)
+python -m playbook.run CV_TIMESHEET_BASE analyze
+
+# Databricks
+databricks bundle deploy -t dev
+databricks bundle run -t dev hana_refactor_pipeline
 ```
 
-## The agent playbook (Day 3)
-
-Each calculation view goes through the steps in
-[playbook/playbook.yaml](playbook/playbook.yaml). An agent (Gemini) drafts each
-step, automated **evidence checks** compare the draft to the extracted lineage,
-the EIM and a SQL parser, and a **human approves or rejects** it. Nothing moves
-to the next step without approval, and the promote step has no agent at all.
-Every rejection is logged by category and can add a new rule to
-[playbook/guardrails.md](playbook/guardrails.md), so the same mistake can't
-repeat on the next view.
-
-```bash
-python -m playbook.run CV_TIMESHEET_BASE analyze   # draft -> checks -> human gate
-python -m playbook.run CV_TIMESHEET_BASE stm
-python -m playbook.run CV_TIMESHEET_BASE codegen
-python -m playbook.run CV_TIMESHEET_BASE promote   # manual, no agent
-python -m playbook.status                          # progress + AI delivery metrics
-```
-
-Add `--provider mock` to try it without an API key.
-
-## The lakehouse (Day 4)
+## Repository map
 
 ```
-landing volume ─► bronze (Auto Loader) ─► silver (typed, deduplicated)
-                                           │
-                                           ▼
-                  FDP: client · engagement · timesheet_entry · fx_rate · engagement_revenue
-                                           │
-                       ┌───────────────────┴───────────────────┐
-                       ▼                                       ▼
-          BDP: client_revenue_summary          CDP: engagement_revenue_rpt (temporary,
-          (owned by the business unit)         legacy report shape, parameters → filter columns)
+legacy/       synthetic HANA views, privilege, data, report baseline
+lineage/      XML parser, column graph, lineage report
+eim/          enterprise information model (target)
+playbook/     agent steps, prompts, evidence checks, human gate, guardrails, run logs
+lakehouse/    PySpark transforms + Databricks notebooks 00–06
+reconcile/    reconciliation engine, known differences, HTML evidence report
+governance/   Unity Catalog grants as code
+docs/         ADRs, reconciliation evidence, screenshots
+tests/        lineage, playbook gates, Spark lakehouse, reconciliation
 ```
-
-All transformation logic is in [lakehouse/transforms.py](lakehouse/transforms.py) as
-pure PySpark functions, so the same code runs in the Databricks notebooks
-(`lakehouse/notebooks/00_setup` … `04_bdp_cdp`) and in local tests.
-`tests/test_lakehouse.py` builds every layer from the raw CSVs and checks that the
-CDP view reproduces the legacy HANA report for both currencies.
-
-## Reconciliation (Day 5)
-
-After a refactor the tables no longer match one to one, so reconciliation happens
-at the **report** level: the legacy output and the CDP view are queried with the
-**same input parameters** and compared at report grain
-(`FISCAL_YEAR, FISCAL_PERIOD, SERVICE_LINE, CLIENT_ID`). A difference passes only if
-it is covered by an approved entry in the
-[known-differences register](reconcile/known_differences.yaml).
-
-| Parameter set | Rows matched | Verdict |
-|---|---|---|
-| CAD, FY2026, all service lines | 1,691 / 1,691 | PASS: 1 row differs by 0.01 (rounding, KD-001) |
-| USD, FY2026, all service lines | 1,691 / 1,691 | PASS: 2 rows differ by 0.01; 38 rows flagged `FX_RATE_MISSING` (KD-002) |
-| CAD, Sep–Dec 2025, AUDIT only | 140 / 140 | PASS: exact |
-
-Notebook `05_reconcile` runs this on Databricks, writes an HTML evidence report
-(with a sign-off table) to the `audit.reports` volume, and appends every run to
-`audit.reconciliation_runs`. Sample: [docs/reconciliation_report.html](docs/reconciliation_report.html).
-
-Key decisions: [ADR-001 missing FX rates](docs/adr/ADR-001-missing-fx-rates.md) ·
-[ADR-002 input parameters](docs/adr/ADR-002-input-parameters.md)
-
-The lineage output is in [lineage/output/LINEAGE_REPORT.md](lineage/output/LINEAGE_REPORT.md).
-
-See [legacy/LEGACY_NOTES.md](legacy/LEGACY_NOTES.md) for the view stack,
-input parameters and the legacy business rules the migration must handle.

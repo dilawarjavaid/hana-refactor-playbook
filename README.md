@@ -120,6 +120,8 @@ appends every run to `audit.reconciliation_runs`.
 The notebook proves the row filter works by restricting itself to two service
 lines and querying the CDP view.
 
+![Row filter and PII mask in action](docs/images/uc_governance.png)
+
 ## 7 · Deployment and CI
 
 - [databricks.yml](databricks.yml): a Declarative Automation Bundle that deploys the

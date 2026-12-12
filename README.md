@@ -40,7 +40,7 @@ proves the result is still correct.
 | USD, FY2026, all service lines | 1,691 / 1,691 | PASS: 2 rows differ by 0.01; 38 rows flagged `FX_RATE_MISSING` (KD-002) |
 | CAD, Sep–Dec 2025, AUDIT only | 140 / 140 | PASS: exact |
 
-Evidence report: [docs/reconciliation_report.html](docs/reconciliation_report.html).
+**Evidence report (live):** [view the reconciliation report](https://dilawarjavaid.github.io/hana-refactor-playbook/reconciliation_report.html)
 The legacy bug it surfaced (missing FX rates silently converted at 1.0) is
 documented in [ADR-001](docs/adr/ADR-001-missing-fx-rates.md).
 

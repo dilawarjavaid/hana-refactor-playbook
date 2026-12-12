@@ -9,3 +9,8 @@ __pycache__/
 # Editors / OS
 .vscode/
 .DS_Store
+
+# Spark (local tests)
+spark-warehouse/
+metastore_db/
+derby.log

@@ -24,7 +24,7 @@ SAP HANA–style calculation-view data warehouse into a **Databricks lakehouse**
 - [x] Day 1: synthetic legacy EDW (calculation views, source data, report baseline)
 - [x] Day 2: column-level lineage extractor
 - [x] Day 3: agent playbook with evidence checks and human gates
-- [ ] Day 4: lakehouse (bronze, silver, FDP, CDP)
+- [x] Day 4: lakehouse on Databricks (Auto Loader bronze, silver, FDP, BDP, CDP)
 - [ ] Day 5: reconciliation and evidence report
 - [ ] Day 6: governance, deployment and CI
 
@@ -61,6 +61,29 @@ python -m playbook.status                          # progress + AI delivery metr
 ```
 
 Add `--provider mock` to try it without an API key.
+
+## The lakehouse (Day 4)
+
+```
+landing volume ─► bronze (Auto Loader) ─► silver (typed, deduplicated)
+                                           │
+                                           ▼
+                  FDP: client · engagement · timesheet_entry · fx_rate · engagement_revenue
+                                           │
+                       ┌───────────────────┴───────────────────┐
+                       ▼                                       ▼
+          BDP: client_revenue_summary          CDP: engagement_revenue_rpt (temporary,
+          (owned by the business unit)         legacy report shape, parameters → filter columns)
+```
+
+All transformation logic is in [lakehouse/transforms.py](lakehouse/transforms.py) as
+pure PySpark functions, so the same code runs in the Databricks notebooks
+(`lakehouse/notebooks/00_setup` … `04_bdp_cdp`) and in local tests.
+`tests/test_lakehouse.py` builds every layer from the raw CSVs and checks that the
+CDP view reproduces the legacy HANA report for both currencies.
+
+Key decisions: [ADR-001 missing FX rates](docs/adr/ADR-001-missing-fx-rates.md) ·
+[ADR-002 input parameters](docs/adr/ADR-002-input-parameters.md)
 
 The lineage output is in [lineage/output/LINEAGE_REPORT.md](lineage/output/LINEAGE_REPORT.md).
 

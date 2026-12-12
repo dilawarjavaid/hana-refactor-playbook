@@ -1,0 +1,87 @@
+{
+  "view": "CV_REVENUE_CONVERTED",
+  "target_entities": [
+    "engagement_revenue"
+  ],
+  "mappings": [
+    {
+      "legacy_column": "ENTRY_ID",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "entry_id",
+      "rule": "Direct pass-through from CV_TIMESHEET_BASE.ENTRY_ID",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "ENGAGEMENT_ID",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "engagement_id",
+      "rule": "Direct pass-through from CV_TIMESHEET_BASE.ENGAGEMENT_ID",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "WORK_DATE",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "work_date",
+      "rule": "Direct pass-through from CV_TIMESHEET_BASE.WORK_DATE",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "CURRENCY",
+      "target_entity": null,
+      "target_attribute": null,
+      "rule": "Not carried forward to engagement_revenue as the target entity schema does not include source currency; source currency resides upstream on timesheet_entry",
+      "carried_forward": false
+    },
+    {
+      "legacy_column": "TARGET_CCY",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "target_ccy",
+      "rule": "Populated from the target currency dimension/variant (legacy derived from parameter $$P_TARGET_CCY$$)",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "HOURS",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "hours",
+      "rule": "Direct pass-through of recorded timesheet hours from CV_TIMESHEET_BASE.HOURS",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "BILLED_AMOUNT",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "billed_amount",
+      "rule": "Direct pass-through of original billed amount from CV_TIMESHEET_BASE.BILLED_AMOUNT",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "AMOUNT_TARGET",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "revenue_target",
+      "rule": "Calculated as billed_amount * fx_rate; legacy logic applied IFNULL(RATE, 1) fallback default when exchange rate was missing",
+      "carried_forward": true
+    }
+  ],
+  "parameter_handling": [
+    {
+      "parameter": "P_TARGET_CCY",
+      "approach": "materialised variants",
+      "reason": "The EIM entity engagement_revenue is keyed by [entry_id, target_ccy] to precalculate and materialize standard reporting currencies (default 'CAD') instead of executing runtime parameter queries"
+    },
+    {
+      "parameter": "P_FROM_DATE",
+      "approach": "filter column",
+      "reason": "Default '2025-06-01'; replaced by standard lakehouse table partitioning and downstream query filters on work_date"
+    },
+    {
+      "parameter": "P_TO_DATE",
+      "approach": "filter column",
+      "reason": "Default '2026-05-31'; replaced by standard lakehouse table partitioning and downstream query filters on work_date"
+    }
+  ],
+  "decisions_needed": [
+    "Confirm whether missing exchange rates should continue defaulting to 1 via IFNULL (which silently converts 1:1) or populate fx_rate_missing = TRUE and set revenue_target to NULL to prevent financial distortions",
+    "Confirm whether source currency (CURRENCY) should be added to the engagement_revenue EIM entity for cross-currency traceability alongside target_ccy and fx_rate",
+    "Determine which standard target currencies (e.g., CAD, USD, EUR) should be materialized into engagement_revenue",
+    "Clarify temporal boundary conditions for fx_rate validity (inclusive vs half-open [VALID_FROM, VALID_TO)) to prevent duplicate join matches or gaps on boundary dates"
+  ]
+}

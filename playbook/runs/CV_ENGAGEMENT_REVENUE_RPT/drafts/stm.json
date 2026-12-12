@@ -1,0 +1,101 @@
+{
+  "view": "CV_ENGAGEMENT_REVENUE_RPT",
+  "target_entities": [
+    "engagement_revenue",
+    "engagement",
+    "client"
+  ],
+  "mappings": [
+    {
+      "legacy_column": "FISCAL_YEAR",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "fiscal_year",
+      "rule": "Derived from work_date based on a June 1 fiscal year start: if month(work_date) >= 6 then year(work_date) + 1 else year(work_date). Used as a grouping attribute in the report aggregation.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "FISCAL_PERIOD",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "fiscal_period",
+      "rule": "Derived from work_date based on a June 1 fiscal year start: if month(work_date) >= 6 then month(work_date) - 5 else month(work_date) + 7. Used as a grouping attribute in the report aggregation.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "SERVICE_LINE",
+      "target_entity": "engagement",
+      "target_attribute": "service_line",
+      "rule": "Direct pass-through from engagement entity joined on engagement_id; used as a grouping attribute.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "CLIENT_ID",
+      "target_entity": "client",
+      "target_attribute": "client_id",
+      "rule": "Direct pass-through from client entity joined via engagement.client_id; used as a grouping attribute.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "CLIENT_NAME",
+      "target_entity": "client",
+      "target_attribute": "client_name",
+      "rule": "Direct pass-through from client entity; used as a grouping attribute.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "INDUSTRY",
+      "target_entity": "client",
+      "target_attribute": "industry",
+      "rule": "Direct pass-through from client entity; used as a grouping attribute.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "TARGET_CCY",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "target_ccy",
+      "rule": "Direct pass-through of the target currency code from the engagement_revenue entity; used as a grouping attribute.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "TOTAL_HOURS",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "hours",
+      "rule": "SUM(engagement_revenue.hours) aggregated across the grouped dimensions.",
+      "carried_forward": true
+    },
+    {
+      "legacy_column": "REVENUE_TARGET",
+      "target_entity": "engagement_revenue",
+      "target_attribute": "revenue_target",
+      "rule": "SUM(engagement_revenue.revenue_target) aggregated across the grouped dimensions.",
+      "carried_forward": true
+    }
+  ],
+  "parameter_handling": [
+    {
+      "parameter": "P_TARGET_CCY (default: 'CAD')",
+      "approach": "materialised variants",
+      "reason": "Target EIM entity engagement_revenue pre-materializes revenue per target currency grain (entry_id, target_ccy). Downstream queries filter on target_ccy instead of evaluating runtime parameters."
+    },
+    {
+      "parameter": "P_FROM_DATE (default: '2025-06-01')",
+      "approach": "filter column",
+      "reason": "Date range filtering is replaced by standard SQL partition pruning and range filters on work_date or fiscal attributes in the lakehouse consumption layer."
+    },
+    {
+      "parameter": "P_TO_DATE (default: '2026-05-31')",
+      "approach": "filter column",
+      "reason": "Date range filtering is replaced by standard SQL partition pruning and range filters on work_date or fiscal attributes in the lakehouse consumption layer."
+    },
+    {
+      "parameter": "P_SERVICE_LINE (default: 'ALL')",
+      "approach": "filter column",
+      "reason": "Service line filtering is replaced by standard WHERE clause filtering or BI slicing on engagement.service_line. Legacy analytic privileges on service line are replaced by Unity Catalog row filters."
+    }
+  ],
+  "decisions_needed": [
+    "Confirm whether timesheet revenue for cancelled engagements or orphan client records should continue to be excluded via inner join, or retained using placeholder dimensions (e.g., 'Unknown' / 'Cancelled') for financial reconciliation.",
+    "Decide whether fiscal calendar calculations (June 1 start) should reside dynamically in engagement_revenue or be centralized in a shared enterprise dim_date table.",
+    "Determine the implementation mechanism in Databricks for the legacy HANA Analytic Privilege AP_SERVICE_LINE (e.g., Unity Catalog row-level filters vs. BI semantic model permissions).",
+    "Confirm the standard reporting currencies to materialize in engagement_revenue (e.g., CAD and USD) to decommission runtime currency conversion parameters."
+  ]
+}

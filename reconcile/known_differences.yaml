@@ -1,0 +1,21 @@
+# Register of differences between legacy and lakehouse output that have been
+# investigated and accepted. Anything not explained here fails reconciliation.
+
+- id: KD-001
+  title: Rounding (floating point vs exact decimals)
+  applies_to: REVENUE_TARGET
+  max_abs_diff: 0.01
+  explanation: >
+    The legacy calculation summed floating-point amounts and rounded at the
+    end; the lakehouse uses exact DECIMAL arithmetic. Per-row differences of up
+    to one cent are expected and the lakehouse value is the more precise one.
+  approved_by: data steward (synthetic)
+
+- id: KD-002
+  title: Missing FX rates reproduced and flagged
+  applies_to: FX_RATE_MISSING
+  explanation: >
+    Legacy silently converted at 1.0 when an FX rate was missing. The lakehouse
+    reproduces the amount so reports reconcile, and flags the rows
+    (ADR-001). Not a numeric difference; reported for visibility.
+  approved_by: pending data steward decision

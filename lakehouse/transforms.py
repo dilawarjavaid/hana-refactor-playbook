@@ -202,7 +202,8 @@ def report_query(catalog_prefix: str, target_ccy: str = "CAD", from_date: str = 
     sl = "" if service_line == "ALL" else f"AND SERVICE_LINE = '{service_line}'"
     return f"""
 SELECT FISCAL_YEAR, FISCAL_PERIOD, SERVICE_LINE, CLIENT_ID, CLIENT_NAME, INDUSTRY, TARGET_CCY,
-       SUM(TOTAL_HOURS) AS TOTAL_HOURS, ROUND(SUM(REVENUE_TARGET), 2) AS REVENUE_TARGET
+       SUM(TOTAL_HOURS) AS TOTAL_HOURS, ROUND(SUM(REVENUE_TARGET), 2) AS REVENUE_TARGET,
+       BOOL_OR(FX_RATE_MISSING) AS FX_RATE_MISSING
 FROM {p}cdp.engagement_revenue_rpt
 WHERE TARGET_CCY = '{target_ccy}'
   AND WORK_DATE BETWEEN DATE'{from_date}' AND DATE'{to_date}' {sl}

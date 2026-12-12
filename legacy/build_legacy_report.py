@@ -10,6 +10,7 @@ Run from the repo root (after generate_data.py):
     python legacy/build_legacy_report.py
 """
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -21,6 +22,7 @@ OUT_DIR = Path(__file__).parent / "report_output"
 PARAMETER_SETS = [
     {"P_TARGET_CCY": "CAD", "P_FROM_DATE": "2025-06-01", "P_TO_DATE": "2026-05-31", "P_SERVICE_LINE": "ALL"},
     {"P_TARGET_CCY": "USD", "P_FROM_DATE": "2025-06-01", "P_TO_DATE": "2026-05-31", "P_SERVICE_LINE": "ALL"},
+    {"P_TARGET_CCY": "CAD", "P_FROM_DATE": "2025-09-01", "P_TO_DATE": "2025-12-31", "P_SERVICE_LINE": "AUDIT"},
 ]
 
 
@@ -83,12 +85,15 @@ def cv_engagement_revenue_rpt(p: dict) -> pd.DataFrame:
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    manifest = []
     for p in PARAMETER_SETS:
         report = cv_engagement_revenue_rpt(p)
         name = f"REVENUE_RPT_{p['P_TARGET_CCY']}_{p['P_SERVICE_LINE']}.csv"
         report.to_csv(OUT_DIR / name, index=False)
+        manifest.append({"file": name, "view": "CV_ENGAGEMENT_REVENUE_RPT", "parameters": p})
         print(f"wrote {OUT_DIR / name} ({len(report):,} rows, "
               f"revenue {report['REVENUE_TARGET'].sum():,.2f} {p['P_TARGET_CCY']})")
+    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ SAP HANA–style calculation-view data warehouse into a **Databricks lakehouse**
 - [x] Day 2: column-level lineage extractor
 - [x] Day 3: agent playbook with evidence checks and human gates
 - [x] Day 4: lakehouse on Databricks (Auto Loader bronze, silver, FDP, BDP, CDP)
-- [ ] Day 5: reconciliation and evidence report
+- [x] Day 5: report-level reconciliation with an HTML evidence report
 - [ ] Day 6: governance, deployment and CI
 
 ## Quick start
@@ -81,6 +81,25 @@ pure PySpark functions, so the same code runs in the Databricks notebooks
 (`lakehouse/notebooks/00_setup` … `04_bdp_cdp`) and in local tests.
 `tests/test_lakehouse.py` builds every layer from the raw CSVs and checks that the
 CDP view reproduces the legacy HANA report for both currencies.
+
+## Reconciliation (Day 5)
+
+After a refactor the tables no longer match one to one, so reconciliation happens
+at the **report** level: the legacy output and the CDP view are queried with the
+**same input parameters** and compared at report grain
+(`FISCAL_YEAR, FISCAL_PERIOD, SERVICE_LINE, CLIENT_ID`). A difference passes only if
+it is covered by an approved entry in the
+[known-differences register](reconcile/known_differences.yaml).
+
+| Parameter set | Rows matched | Verdict |
+|---|---|---|
+| CAD, FY2026, all service lines | 1,691 / 1,691 | PASS: 1 row differs by 0.01 (rounding, KD-001) |
+| USD, FY2026, all service lines | 1,691 / 1,691 | PASS: 2 rows differ by 0.01; 38 rows flagged `FX_RATE_MISSING` (KD-002) |
+| CAD, Sep–Dec 2025, AUDIT only | 140 / 140 | PASS: exact |
+
+Notebook `05_reconcile` runs this on Databricks, writes an HTML evidence report
+(with a sign-off table) to the `audit.reports` volume, and appends every run to
+`audit.reconciliation_runs`. Sample: [docs/reconciliation_report.html](docs/reconciliation_report.html).
 
 Key decisions: [ADR-001 missing FX rates](docs/adr/ADR-001-missing-fx-rates.md) ·
 [ADR-002 input parameters](docs/adr/ADR-002-input-parameters.md)

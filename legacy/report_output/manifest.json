@@ -1,0 +1,32 @@
+[
+  {
+    "file": "REVENUE_RPT_CAD_ALL.csv",
+    "view": "CV_ENGAGEMENT_REVENUE_RPT",
+    "parameters": {
+      "P_TARGET_CCY": "CAD",
+      "P_FROM_DATE": "2025-06-01",
+      "P_TO_DATE": "2026-05-31",
+      "P_SERVICE_LINE": "ALL"
+    }
+  },
+  {
+    "file": "REVENUE_RPT_USD_ALL.csv",
+    "view": "CV_ENGAGEMENT_REVENUE_RPT",
+    "parameters": {
+      "P_TARGET_CCY": "USD",
+      "P_FROM_DATE": "2025-06-01",
+      "P_TO_DATE": "2026-05-31",
+      "P_SERVICE_LINE": "ALL"
+    }
+  },
+  {
+    "file": "REVENUE_RPT_CAD_AUDIT.csv",
+    "view": "CV_ENGAGEMENT_REVENUE_RPT",
+    "parameters": {
+      "P_TARGET_CCY": "CAD",
+      "P_FROM_DATE": "2025-09-01",
+      "P_TO_DATE": "2025-12-31",
+      "P_SERVICE_LINE": "AUDIT"
+    }
+  }
+]

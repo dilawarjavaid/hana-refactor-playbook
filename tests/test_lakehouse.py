@@ -6,6 +6,7 @@ Needs PySpark and Java. Skipped automatically if they aren't available
 (for example on a Windows laptop); runs in GitHub Actions.
 """
 
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -21,6 +22,7 @@ if shutil.which("java") is None or sys.platform.startswith("win"):
 from pyspark.sql import SparkSession  # noqa: E402
 
 from lakehouse import transforms as T  # noqa: E402
+from reconcile.engine import reconcile  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "legacy" / "data"
@@ -34,7 +36,7 @@ def spark(tmp_path_factory):
          .config("spark.sql.warehouse.dir", str(wh))
          .config("spark.sql.shuffle.partitions", "4")
          .config("spark.ui.enabled", "false")
-         .getOrCreate()) if True else None
+         .getOrCreate())
     yield s
     s.stop()
 
@@ -75,14 +77,14 @@ def test_missing_fx_rate_is_flagged(built):
     assert flagged > 0
 
 
-@pytest.mark.parametrize("ccy", ["CAD", "USD"])
-def test_cdp_reproduces_legacy_report(built, ccy):
-    new = built.sql(T.report_query("", target_ccy=ccy)).toPandas()
-    old = pd.read_csv(LEGACY / f"REVENUE_RPT_{ccy}_ALL.csv")
+MANIFEST = json.loads((LEGACY / "manifest.json").read_text())
 
-    keys = ["FISCAL_YEAR", "FISCAL_PERIOD", "SERVICE_LINE", "CLIENT_ID"]
-    merged = old.merge(new, on=keys, how="outer", suffixes=("_old", "_new"), indicator=True)
 
-    assert (merged["_merge"] == "both").all(), merged[merged["_merge"] != "both"].head()
-    assert (merged["TOTAL_HOURS_old"] - merged["TOTAL_HOURS_new"].astype(float)).abs().max() < 1e-9
-    assert (merged["REVENUE_TARGET_old"] - merged["REVENUE_TARGET_new"].astype(float)).abs().max() <= 0.011
+@pytest.mark.parametrize("entry", MANIFEST, ids=[e["file"] for e in MANIFEST])
+def test_cdp_reconciles_to_legacy_report(built, entry):
+    p = entry["parameters"]
+    new = built.sql(T.report_query("", target_ccy=p["P_TARGET_CCY"], from_date=p["P_FROM_DATE"],
+                                   to_date=p["P_TO_DATE"], service_line=p["P_SERVICE_LINE"])).toPandas()
+    old = pd.read_csv(LEGACY / entry["file"])
+    result = reconcile(entry["file"], p, old, new)
+    assert result.verdict != "FAIL", result.unexplained.head()
